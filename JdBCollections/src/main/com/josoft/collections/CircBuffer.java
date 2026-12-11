@@ -55,17 +55,20 @@ public class CircBuffer<T> extends AbstractCollection<T> {
      * @see java.util.AbstractCollection#add(java.lang.Object)
      */
     @Override
-    public boolean add(T value) {
+    public synchronized boolean add(T value) {
+        if (_capacity <= 0) {
+            return false;
+        }
         _newest++;
+        if (_newest >= _capacity || _newest < 0) {
+            _newest = 0;
+        }
         if (_size < _capacity) {
             _size++;
         } else {
             _oldest = _newest + 1;
         }
-        if (_newest == _capacity) {
-            _newest = 0;
-        }
-        if (_oldest == _capacity) {
+        if (_oldest >= _capacity || _oldest < 0) {
             _oldest = 0;
         }
         _data[_newest] = value;
@@ -80,7 +83,7 @@ public class CircBuffer<T> extends AbstractCollection<T> {
      * @param offset The distance from the newest element
      * @param value  The value assigned to the element
      */
-    public void setFromNewest(int offset, T value) {
+    public synchronized void setFromNewest(int offset, T value) {
         _data[offsetToIndexInData(offset, true, _chkOffsets)] = value;
 
     }
@@ -91,7 +94,7 @@ public class CircBuffer<T> extends AbstractCollection<T> {
      * @param offset The distance from the oldest element
      * @param value  The value assigned to the element
      */
-    public void setFromOldest(int offset, T value) {
+    public synchronized void setFromOldest(int offset, T value) {
         _data[offsetToIndexInData(offset, false, _chkOffsets)] = value;
 
     }
@@ -103,7 +106,7 @@ public class CircBuffer<T> extends AbstractCollection<T> {
      * @return The value of the nth-to-newest element
      */
     @SuppressWarnings("unchecked")
-    public T getFromNewest(int offset) {
+    public synchronized T getFromNewest(int offset) {
         return (T) _data[offsetToIndexInData(offset, true, _chkOffsets)];
     }
 
@@ -114,7 +117,7 @@ public class CircBuffer<T> extends AbstractCollection<T> {
      * @return The value of the nth-to-oldest element
      */
     @SuppressWarnings("unchecked")
-    public T getFromOldest(int offset) {
+    public synchronized T getFromOldest(int offset) {
         return (T) _data[offsetToIndexInData(offset, false, _chkOffsets)];
     }
 
@@ -124,7 +127,7 @@ public class CircBuffer<T> extends AbstractCollection<T> {
      *
      * @param offset The distance from the newest element
      */
-    public void removeFromNewest(int offset) {
+    public synchronized void removeFromNewest(int offset) {
         if (_chkOffsets && !isValidOffset(offset)) {
             throw new ArrayIndexOutOfBoundsException();
         }
@@ -148,7 +151,7 @@ public class CircBuffer<T> extends AbstractCollection<T> {
      *
      * @param offset The distance from the oldest element
      */
-    public void removeFromOldest(int offset) {
+    public synchronized void removeFromOldest(int offset) {
         if (_chkOffsets && !isValidOffset(offset)) {
             throw new ArrayIndexOutOfBoundsException();
         }
@@ -174,7 +177,7 @@ public class CircBuffer<T> extends AbstractCollection<T> {
      * @param offset The distance from the oldest element
      * @param value  The value to be inserted
      */
-    public void insertFromNewest(int offset, T value, boolean replaceNewest) {
+    public synchronized void insertFromNewest(int offset, T value, boolean replaceNewest) {
         if (_chkOffsets && !isValidOffset(offset)) {
             throw new ArrayIndexOutOfBoundsException();
         }
@@ -207,7 +210,7 @@ public class CircBuffer<T> extends AbstractCollection<T> {
      * @param offset The distance from the oldest element
      * @param value  The value to be inserted
      */
-    public void insertFromOldest(int offset, T value, boolean replaceNewest) {
+    public synchronized void insertFromOldest(int offset, T value, boolean replaceNewest) {
         if (_chkOffsets && !isValidOffset(offset)) {
             throw new ArrayIndexOutOfBoundsException();
         }
@@ -245,11 +248,11 @@ public class CircBuffer<T> extends AbstractCollection<T> {
         }
     }
 
-    public void insertFromNewest(int offset, T value) {
+    public synchronized void insertFromNewest(int offset, T value) {
         insertFromNewest(offset, value, false);
     }
 
-    public void insertFromOldest(int offset, T value) {
+    public synchronized void insertFromOldest(int offset, T value) {
         insertFromOldest(offset, value, false);
     }
 
@@ -259,9 +262,12 @@ public class CircBuffer<T> extends AbstractCollection<T> {
      * @return The newest element
      */
     @SuppressWarnings("unchecked")
-    public T popNewest() {
-        if (_size == 0) {
+    public synchronized T popNewest() {
+        if (_size <= 0 || _capacity <= 0) {
             throw new NegativeArraySizeException();
+        }
+        if (_newest < 0 || _newest >= _capacity) {
+            _newest = 0;
         }
         T toReturn = (T) _data[_newest];
 
@@ -270,7 +276,7 @@ public class CircBuffer<T> extends AbstractCollection<T> {
             _newest = _capacity - 1;
         }
         _size--;
-        if (_size == 0) {
+        if (_size <= 0) {
             clear();
         }
 
@@ -283,19 +289,21 @@ public class CircBuffer<T> extends AbstractCollection<T> {
      * @return The oldest element
      */
     @SuppressWarnings("unchecked")
-    public T popOldest() {
-        T toReturn = (T) _data[_oldest];
-
-        if (_size > 0) {
-            _oldest++;
-        } else {
+    public synchronized T popOldest() {
+        if (_size <= 0 || _capacity <= 0) {
             throw new NegativeArraySizeException();
         }
-        if (_oldest > _capacity - 1) {
+        if (_oldest < 0 || _oldest >= _capacity) {
+            _oldest = 0;
+        }
+        T toReturn = (T) _data[_oldest];
+
+        _oldest++;
+        if (_oldest >= _capacity) {
             _oldest = 0;
         }
         _size--;
-        if (_size == 0) {
+        if (_size <= 0) {
             clear();
         }
 
@@ -308,7 +316,7 @@ public class CircBuffer<T> extends AbstractCollection<T> {
      * @see java.util.AbstractCollection#clear()
      */
     @Override
-    public void clear() {
+    public synchronized void clear() {
         _newest = -1;
         _oldest = 0;
         _size = 0;
@@ -320,7 +328,7 @@ public class CircBuffer<T> extends AbstractCollection<T> {
      * @param offset The offset
      * @return True if within limits, false if not
      */
-    public boolean isValidOffset(int offset) {
+    public synchronized boolean isValidOffset(int offset) {
         return offset >= 0 && offset < size();
     }
 
@@ -359,7 +367,7 @@ public class CircBuffer<T> extends AbstractCollection<T> {
      * @see AbstractCollection#size()
      */
     @Override
-    public int size() {
+    public synchronized int size() {
         return _size;
     }
 
@@ -372,7 +380,7 @@ public class CircBuffer<T> extends AbstractCollection<T> {
         return _capacity;
     }
 
-    public boolean isEmpty() {
+    public synchronized boolean isEmpty() {
         return _size == 0;
     }
 
@@ -381,19 +389,19 @@ public class CircBuffer<T> extends AbstractCollection<T> {
         if (this == toCompareTo) return true;
         if (!(toCompareTo instanceof CircBuffer<?>)) return false;
         CircBuffer<?> toCompareToCasted = (CircBuffer<?>) toCompareTo;
-        if (_size != toCompareToCasted._size) return false;
-        java.util.Iterator<T> it1 = iterator();
-        java.util.Iterator<?> it2 = toCompareToCasted.iterator();
-        while (it1.hasNext()) {
-            T e1 = it1.next();
-            Object e2 = it2.next();
-            if (!Objects.equals(e1, e2)) return false;
+        Object[] thisElements;
+        Object[] otherElements;
+        synchronized (this) {
+            thisElements = toArray();
         }
-        return true;
+        synchronized (toCompareToCasted) {
+            otherElements = toCompareToCasted.toArray();
+        }
+        return java.util.Arrays.equals(thisElements, otherElements);
     }
 
     @Override
-    public int hashCode() {
+    public synchronized int hashCode() {
         int result = 1;
         for (T element : this) {
             result = 31 * result + (element == null ? 0 : element.hashCode());
